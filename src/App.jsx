@@ -139,6 +139,7 @@ export default function App() {
       ? await supabase.from('video_likes').delete().eq('video_id', video.id).eq('user_id', session.user.id)
       : await supabase.from('video_likes').insert({ video_id: video.id, user_id: session.user.id });
     if (result.error) { setNotice(result.error.message); loadFeed(); }
+    else if (!had && video.user_id !== session.user.id) notify(video.user_id, 'like', video.id);
   }
 
   async function toggleFollow(userId) {
@@ -149,7 +150,7 @@ export default function App() {
       ? await supabase.from('follows').delete().eq('follower_id', session.user.id).eq('following_id', userId)
       : await supabase.from('follows').insert({ follower_id: session.user.id, following_id: userId });
     if (result.error) { setNotice(result.error.message); loadFeed(); }
-    else if (!had) notify(video.user_id, 'like', video.id);
+    else if (!had) notify(userId, 'follow');
   }
 
   async function notify(userId, type, videoId = null) {
