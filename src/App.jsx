@@ -28,6 +28,8 @@ export default function App() {
   const [file, setFile] = useState(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const [email, setEmail] = useState('');
+  const [emailSent, setEmailSent] = useState(false);
   const [muted, setMuted] = useState(true);
   const [commentsFor, setCommentsFor] = useState(null);
   const [comments, setComments] = useState([]);
@@ -110,13 +112,19 @@ export default function App() {
 
   useEffect(() => { if (session) loadFeed(); else setVideos([]); }, [session?.user?.id, tab, profileTarget?.id, loadFeed]);
 
-  async function signInGoogle() {
-    setBusy(true); setNotice('');
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: window.location.origin, queryParams: { prompt: 'select_account' } }
+  async function signInWithEmail(e) {
+    e.preventDefault();
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail) { setNotice('Введи адрес электронной почты.'); return; }
+    setBusy(true); setNotice(''); setEmailSent(false);
+    const redirectTo = new URL(import.meta.env.BASE_URL || '/', window.location.origin).toString();
+    const { error } = await supabase.auth.signInWithOtp({
+      email: cleanEmail,
+      options: { emailRedirectTo: redirectTo, shouldCreateUser: true }
     });
-    if (error) { setNotice(error.message); setBusy(false); }
+    setBusy(false);
+    if (error) setNotice(error.message);
+    else setEmailSent(true);
   }
 
   async function saveProfile(e) {
@@ -310,10 +318,15 @@ export default function App() {
       <div className="brand">LOOPI<span>.</span></div>
       <div className="eyebrow">ТВОЯ ЛЕНТА. ТВОИ МОМЕНТЫ.</div>
       <h1>Добро пожаловать в <span>LOOPI</span></h1>
-      <p>Войди через Google, чтобы продолжить.</p>
-      <button className="google-button" disabled={busy} onClick={signInGoogle}>
-        <span className="google-g">G</span>{busy ? 'Переходим к Google…' : 'Продолжить с Google'}
-      </button>
+      {emailSent ? <>
+        <p className="login-success">Письмо со ссылкой для входа отправлено на <b>{email.trim()}</b>. Открой его и нажми на ссылку — вернёшься в LOOPI автоматически.</p>
+        <button className="outline-button full" onClick={() => { setEmailSent(false); setNotice(''); }}>Использовать другую почту</button>
+      </> : <form className="email-login-form" onSubmit={signInWithEmail}>
+        <label htmlFor="login-email">Электронная почта</label>
+        <input id="login-email" className="field" type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="name@example.com"/>
+        <button className="accent-button full" disabled={busy}>{busy ? 'Отправляем письмо…' : 'Получить ссылку для входа'}</button>
+      </form>}
+      <p className="login-hint">Если аккаунта ещё нет, он создастся автоматически после подтверждения почты.</p>
       {notice && <p className="login-notice">{notice}</p>}
     </section>
   </main>;
@@ -341,14 +354,14 @@ export default function App() {
           <button className={tab === 'following' ? 'top-tab active' : 'top-tab'} onClick={() => setTab('following')}>Подписки</button>
           <button className={tab !== 'following' ? 'top-tab active' : 'top-tab'} onClick={() => { setTab('for-you'); setProfileTarget(null); }}>Для тебя</button>
         </div>
-        {session ? <button className="top-avatar" onClick={() => goProfile()}>{initials(profile?.display_name || profile?.username)}</button> : <button className="google-small" onClick={signInGoogle}>Войти</button>}
+        {session ? <button className="top-avatar" onClick={() => goProfile()}>{initials(profile?.display_name || profile?.username)}</button> : <button className="google-small" onClick={() => {}}>Войти</button>}
       </header>
 
       {notice && <button className="notice" onClick={() => setNotice('')}>{notice}<X size={16}/></button>}
 
       {!session && <section className="welcome-panel">
         <div className="welcome-copy"><div className="eyebrow">ТВОЯ ЛЕНТА. ТВОИ МОМЕНТЫ.</div><h1>Добро пожаловать в <span>LOOPI</span></h1><p>Войди через Google, чтобы смотреть, публиковать видео и подписываться на авторов.</p></div>
-        <button className="google-button" disabled={busy} onClick={signInGoogle}><span className="google-g">G</span>{busy ? 'Переходим к Google…' : 'Продолжить с Google'}</button>
+        <button className="google-button" disabled={busy} onClick={() => {}}><span className="google-g">G</span>{busy ? 'Переходим к Google…' : 'Продолжить с Google'}</button>
       </section>}
 
       {needsUsername && <div className="onboarding-backdrop"><form className="onboarding-card" onSubmit={saveProfile}>
@@ -399,7 +412,7 @@ export default function App() {
     <nav className="mobile-nav">
       <button className={tab === 'for-you' ? 'active' : ''} onClick={() => setTab('for-you')}><Home/><small>Главная</small></button>
       <button className={tab === 'explore' ? 'active' : ''} onClick={() => setTab('explore')}><Compass/><small>Интересное</small></button>
-      <button className="mobile-create" onClick={() => session ? setTab('upload') : signInGoogle()}><PlusSquare/></button>
+      <button className="mobile-create" onClick={() => session ? setTab('upload') : setTab('for-you')}><PlusSquare/></button>
       <button className={tab === 'inbox' ? 'active' : ''} onClick={() => setTab('inbox')}><Bell/><small>Входящие</small></button>
       <button className={tab === 'profile' ? 'active' : ''} onClick={() => goProfile()}><UserRound/><small>Профиль</small></button>
     </nav>
