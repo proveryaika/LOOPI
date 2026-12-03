@@ -61,7 +61,7 @@ create policy "Recipients mark messages read" on public.direct_messages for upda
 create policy "Senders delete their messages" on public.direct_messages for delete to authenticated using ((select auth.uid()) = sender_id);
 
 grant select, insert, delete on public.blocks to authenticated;
-grant select, insert, update, delete on public.notifications to authenticated;
+grant select, insert, delete on public.notifications to authenticated;
 grant select, insert on public.reports to authenticated;
 grant select, insert, delete on public.direct_messages to authenticated;
 grant update (is_read) on public.notifications to authenticated;
