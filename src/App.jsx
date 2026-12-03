@@ -149,6 +149,7 @@ export default function App() {
       ? await supabase.from('follows').delete().eq('follower_id', session.user.id).eq('following_id', userId)
       : await supabase.from('follows').insert({ follower_id: session.user.id, following_id: userId });
     if (result.error) { setNotice(result.error.message); loadFeed(); }
+    else if (!had) notify(video.user_id, 'like', video.id);
   }
 
   async function notify(userId, type, videoId = null) {
@@ -275,7 +276,7 @@ export default function App() {
     if (!session || !commentText.trim() || !commentsFor) return;
     const { error } = await supabase.from('comments').insert({ video_id: commentsFor.id, user_id: session.user.id, body: commentText.trim() });
     if (error) setNotice(error.message);
-    else { setCommentText(''); openComments(commentsFor); }
+    else { if (commentsFor.user_id !== session.user.id) notify(commentsFor.user_id, 'comment', commentsFor.id); setCommentText(''); openComments(commentsFor); }
   }
 
   async function searchUsers(e) {
@@ -344,11 +345,18 @@ export default function App() {
 
       {session && !needsUsername && tab === 'explore' && <section className="page-panel"><div className="eyebrow">ПОИСК АВТОРОВ</div><h1>Интересное</h1><form className="search-form" onSubmit={searchUsers}><Search/><input value={searchText} onChange={e => setSearchText(e.target.value)} placeholder="Найти пользователя по юзернейму"/><button className="accent-button">Найти</button></form><div className="people-list">{searchResults.map(person => <button className="person-row" key={person.id} onClick={() => goProfile(person)}><span className="avatar">{initials(person.display_name || person.username)}</span><span><b>{person.display_name || person.username}</b><small>@{person.username}</small></span><span className="person-bio">{person.bio}</span></button>)}</div></section>}
 
-      {session && !needsUsername && tab === 'inbox' && <section className="page-panel empty-page"><Bell size={34}/><h1>Входящие</h1><p>Уведомления и сообщения появятся здесь. Раздел пока в разработке.</p></section>}
+      {session && !needsUsername && tab === 'inbox' && <section className="page-panel inbox-page">
+        <div className="eyebrow">АКТИВНОСТЬ</div><h1>Входящие</h1>
+        <div className="inbox-tabs"><button className={inboxMode === 'notifications' ? 'active' : ''} onClick={() => { setInboxMode('notifications'); setActiveChat(null); loadNotifications(); }}>Уведомления</button><button className={inboxMode === 'messages' ? 'active' : ''} onClick={() => { setInboxMode('messages'); setActiveChat(null); loadInboxMessages(); }}>Сообщения</button></div>
+        {inboxMode === 'notifications' && <div className="inbox-list">{notifications.map(n => <div className="notification-row" key={n.id}><span className="avatar">{initials(n.actor?.display_name || n.actor?.username)}</span><div><b>@{n.actor?.username || 'loopi_user'}</b> {n.type === 'like' ? 'оценил(а) твоё видео' : n.type === 'comment' ? 'прокомментировал(а) твоё видео' : 'подписался(ась) на тебя'}<small>{new Date(n.created_at).toLocaleString('ru-RU')}</small></div></div>)}{!notifications.length && <p className="muted">Пока нет уведомлений.</p>}</div>}
+        {inboxMode === 'messages' && <div className="messages-layout"><div className="message-contacts">{inboxMessages.map(m => <button className={activeChat?.id === m.peer ? 'message-contact active' : 'message-contact'} key={m.peer} onClick={() => openChat(m.person)}><span className="avatar">{initials(m.person?.display_name || m.person?.username)}</span><span><b>@{m.person?.username || 'loopi_user'}</b><small>{m.body}</small></span></button>)}{!inboxMessages.length && <p className="muted">Диалоги появятся здесь. Начать переписку можно с профиля взаимной подписки.</p>}</div>
+          {activeChat ? <div className="chat-window"><div className="chat-title"><button className="back-button" onClick={() => setActiveChat(null)}><ArrowLeft/></button><b>@{activeChat.username}</b></div><div className="chat-history">{chatMessages.map(m => <div className={m.sender_id === session.user.id ? 'chat-bubble mine' : 'chat-bubble'} key={m.id}>{m.body}<small>{new Date(m.created_at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}</small></div>)}</div><form onSubmit={sendDirectMessage} className="chat-send"><input value={chatText} onChange={e => setChatText(e.target.value)} placeholder="Сообщение…" maxLength={2000}/><button className="accent-button"><Send size={17}/></button></form></div> : <div className="chat-placeholder"><MessageCircle/><p>Выбери диалог слева или открой профиль взаимной подписки.</p></div>}
+        </div>}
+      </section>}
 
       {session && !needsUsername && tab === 'profile' && currentProfile && <section className="profile-page">
         <div className="profile-head"><div className="profile-avatar">{initials(currentProfile.display_name || currentProfile.username)}</div><div className="profile-details"><h1>{currentProfile.display_name || currentProfile.username}</h1><b>@{currentProfile.username}</b><p>{currentProfile.bio || 'Пока без описания'}</p><div className="profile-stats"><span><b>{displayVideos.length}</b> видео</span><span><b>{following.size}</b> подписок</span></div>
-        {currentProfile.id !== session.user.id && <button className={following.has(currentProfile.id) ? 'outline-button' : 'accent-button'} onClick={() => toggleFollow(currentProfile.id)}>{following.has(currentProfile.id) ? 'Вы подписаны' : 'Подписаться'}</button>}
+        {currentProfile.id !== session.user.id && <div className="profile-actions"><button className={following.has(currentProfile.id) ? 'outline-button' : 'accent-button'} onClick={() => toggleFollow(currentProfile.id)}>{following.has(currentProfile.id) ? 'Вы подписаны' : 'Подписаться'}</button>{canMessage && <button className="outline-button" onClick={() => openChat(currentProfile)}><MessageCircle size={16}/> Сообщение</button>}<button className="outline-button" onClick={() => setReportTarget({type:'profile',id:currentProfile.id})}>Пожаловаться</button><button className="outline-button danger-button" onClick={() => blockUser(currentProfile.id)}>Заблокировать</button></div>}
         {currentProfile.id === session.user.id && <button className="outline-button" onClick={() => setTab('edit-profile')}><Settings size={16}/> Изменить профиль</button>}
         </div></div><div className="profile-grid-title">Видео</div>
       </section>}
@@ -361,7 +369,7 @@ export default function App() {
             const creator = profiles[video.user_id] || {};
             return <article className="video-card" key={video.id}>
               <div className="video-stage"><video src={mediaUrl(video.video_path)} controls playsInline loop muted={muted} onPlay={e => document.querySelectorAll('video').forEach(v => { if (v !== e.currentTarget) v.pause(); })}/><button className="sound-toggle" onClick={() => setMuted(!muted)}>{muted ? <VolumeX/> : <Volume2/>}</button></div>
-              <div className="video-side-actions"><button className={liked.has(video.id) ? 'liked' : ''} onClick={() => toggleLike(video)}><Heart fill={liked.has(video.id) ? 'currentColor' : 'none'}/><small>{video.like_count || 0}</small></button><button onClick={() => openComments(video)}><MessageCircle/><small>Коммент.</small></button><button onClick={() => goProfile(creator.id ? creator : { id: video.user_id, username: 'loopi_user' })}><UserRound/><small>Профиль</small></button></div>
+              <div className="video-side-actions">{video.user_id === session.user.id ? <button className="video-delete" onClick={() => deleteVideo(video)}><X/><small>Удалить</small></button> : <button onClick={() => setReportTarget({type:'video',id:video.id})}><MoreHorizontal/><small>Жалоба</small></button>}<button className={liked.has(video.id) ? 'liked' : ''} onClick={() => toggleLike(video)}><Heart fill={liked.has(video.id) ? 'currentColor' : 'none'}/><small>{video.like_count || 0}</small></button><button onClick={() => openComments(video)}><MessageCircle/><small>Коммент.</small></button><button onClick={() => goProfile(creator.id ? creator : { id: video.user_id, username: 'loopi_user' })}><UserRound/><small>Профиль</small></button></div>
               <div className="video-meta"><button className="creator-link" onClick={() => goProfile(creator.id ? creator : { id: video.user_id, username: 'loopi_user' })}><span className="avatar mini">{initials(creator.display_name || creator.username)}</span>@{creator.username || 'loopi_user'}</button>{creator.id && creator.id !== session.user.id && <button className="follow-chip" onClick={() => toggleFollow(creator.id)}>{following.has(creator.id) ? 'Вы подписаны' : 'Подписаться'}</button>}<p>{video.caption || ' '}</p><small>{new Date(video.created_at).toLocaleDateString('ru-RU')}</small></div>
             </article>;
           })}
@@ -376,6 +384,7 @@ export default function App() {
       <button className={tab === 'profile' ? 'active' : ''} onClick={() => goProfile()}><UserRound/><small>Профиль</small></button>
     </nav>
 
+    {reportTarget && <div className="modal-backdrop" onClick={() => setReportTarget(null)}><form className="report-panel" onSubmit={submitReport} onClick={e => e.stopPropagation()}><div className="comments-heading"><h2>Пожаловаться</h2><button type="button" onClick={() => setReportTarget(null)}><X/></button></div><p className="muted">Выбери причину жалобы.</p><select value={reportReason} onChange={e => setReportReason(e.target.value)}><option value="spam">Спам</option><option value="harassment">Травля или преследование</option><option value="hate">Ненависть или дискриминация</option><option value="dangerous">Опасный контент</option><option value="sexual">Неподходящий контент</option><option value="copyright">Авторские права</option><option value="other">Другое</option></select><textarea className="field" rows={3} value={reportDetails} onChange={e => setReportDetails(e.target.value)} placeholder="Дополнительные сведения (необязательно)" maxLength={1000}/><button className="accent-button full">Отправить жалобу</button></form></div>}
     {commentsFor && <div className="modal-backdrop" onClick={() => setCommentsFor(null)}><section className="comments-panel" onClick={e => e.stopPropagation()}><div className="comments-heading"><h2>Комментарии</h2><button onClick={() => setCommentsFor(null)}><X/></button></div><div className="comment-list">{comments.map(c => <p key={c.id}><b>@{c.username}</b> {c.body}</p>)}{comments.length === 0 && <p className="muted">Пока нет комментариев.</p>}</div><form onSubmit={sendComment}><input value={commentText} onChange={e => setCommentText(e.target.value)} placeholder="Написать комментарий…" maxLength={500}/><button className="accent-button"><Send size={17}/></button></form></section></div>}
   </div>;
 }
