@@ -28,6 +28,8 @@ jobs:
           node-version: 20
       - name: Install dependencies
         run: npm install
+      - name: Configure public Supabase environment
+        run: cp .env.example .env
       - name: Build app
         run: npm run build
       - name: Configure GitHub Pages
