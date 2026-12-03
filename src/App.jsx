@@ -11,6 +11,7 @@ const initials = (name = 'L') => name.trim().slice(0, 1).toUpperCase();
 
 export default function App() {
   const [session, setSession] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
   const [profile, setProfile] = useState(null);
   const [videos, setVideos] = useState([]);
   const [profiles, setProfiles] = useState({});
@@ -55,9 +56,10 @@ export default function App() {
 
   useEffect(() => {
     if (!supabase) return;
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    supabase.auth.getSession().then(({ data }) => setSession(data.session)).finally(() => setAuthLoading(false));
     const { data: listener } = supabase.auth.onAuthStateChange((_event, next) => {
       setSession(next);
+      setAuthLoading(false);
       if (!next) { setProfile(null); setLiked(new Set()); setFollowing(new Set()); }
     });
     return () => listener.subscription.unsubscribe();
@@ -299,7 +301,22 @@ export default function App() {
   const currentProfile = profileTarget || profile;
   const displayVideos = videos;
 
-  if (!supabase) return <main className="setup"><div className="brand">LOOPI<span>.</span></div><h1>Почти готово</h1><p>Добавь VITE_SUPABASE_URL и VITE_SUPABASE_ANON_KEY в .env по примеру .env.example.</p></main>;
+  if (!supabase) return <main className="setup"><div className="brand">LOOPI<span>.</span></div><h1>Почти готово</h1><p>Не удалось загрузить настройки входа. Проверь конфигурацию Supabase.</p></main>;
+
+  if (authLoading) return <main className="login-screen"><div className="login-card"><div className="brand">LOOPI<span>.</span></div><p>Проверяем вход…</p></div></main>;
+
+  if (!session) return <main className="login-screen">
+    <section className="login-card">
+      <div className="brand">LOOPI<span>.</span></div>
+      <div className="eyebrow">ТВОЯ ЛЕНТА. ТВОИ МОМЕНТЫ.</div>
+      <h1>Добро пожаловать в <span>LOOPI</span></h1>
+      <p>Войди через Google, чтобы продолжить.</p>
+      <button className="google-button" disabled={busy} onClick={signInGoogle}>
+        <span className="google-g">G</span>{busy ? 'Переходим к Google…' : 'Продолжить с Google'}
+      </button>
+      {notice && <p className="login-notice">{notice}</p>}
+    </section>
+  </main>;
 
   return <div className="app-shell">
     <aside className="sidebar">
