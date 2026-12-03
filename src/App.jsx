@@ -31,6 +31,17 @@ export default function App() {
   const [commentsFor, setCommentsFor] = useState(null);
   const [comments, setComments] = useState([]);
   const [commentText, setCommentText] = useState('');
+  const [notifications, setNotifications] = useState([]);
+  const [inboxMessages, setInboxMessages] = useState([]);
+  const [activeChat, setActiveChat] = useState(null);
+  const [chatMessages, setChatMessages] = useState([]);
+  const [chatText, setChatText] = useState('');
+  const [inboxMode, setInboxMode] = useState('notifications');
+  const [reportTarget, setReportTarget] = useState(null);
+  const [reportReason, setReportReason] = useState('other');
+  const [reportDetails, setReportDetails] = useState('');
+  const [blockedIds, setBlockedIds] = useState(new Set());
+  const [canMessage, setCanMessage] = useState(false);
 
   const loadProfile = useCallback(async (user) => {
     if (!user) { setProfile(null); return; }
@@ -56,7 +67,11 @@ export default function App() {
 
   const loadFeed = useCallback(async () => {
     if (!supabase) return;
+    const { data: blockRows } = await supabase.from('blocks').select('blocked_id').eq('blocker_id', session?.user?.id || '00000000-0000-0000-0000-000000000000');
+    const blocked = new Set((blockRows || []).map(x => x.blocked_id));
+    setBlockedIds(blocked);
     let query = supabase.from('videos').select('*').eq('visibility', 'public').order('created_at', { ascending: false }).limit(60);
+    if (blocked.size) query = query.not('user_id', 'in', '(' + [...blocked].join(',') + ')');
     if (tab === 'following' && session?.user?.id) {
       const { data: rows } = await supabase.from('follows').select('following_id').eq('follower_id', session.user.id);
       const ids = (rows || []).map(x => x.following_id);
@@ -135,6 +150,98 @@ export default function App() {
       : await supabase.from('follows').insert({ follower_id: session.user.id, following_id: userId });
     if (result.error) { setNotice(result.error.message); loadFeed(); }
   }
+
+  async function notify(userId, type, videoId = null) {
+    if (!session || !userId || userId === session.user.id) return;
+    await supabase.from('notifications').insert({ user_id: userId, actor_id: session.user.id, type, video_id: videoId });
+  }
+
+  async function deleteVideo(video) {
+    if (!session || video.user_id !== session.user.id || !window.confirm('Удалить это видео?')) return;
+    const { error: fileError } = await supabase.storage.from('loopi-videos').remove([video.video_path]);
+    if (fileError) { setNotice(fileError.message); return; }
+    const { error } = await supabase.from('videos').delete().eq('id', video.id).eq('user_id', session.user.id);
+    if (error) setNotice(error.message); else { setNotice('Видео удалено.'); loadFeed(); }
+  }
+
+  async function blockUser(userId) {
+    if (!session || !userId || userId === session.user.id) return;
+    const { error } = await supabase.from('blocks').insert({ blocker_id: session.user.id, blocked_id: userId });
+    if (error && error.code !== '23505') { setNotice(error.message); return; }
+    await supabase.from('follows').delete().eq('follower_id', session.user.id).eq('following_id', userId);
+    await supabase.from('follows').delete().eq('follower_id', userId).eq('following_id', session.user.id);
+    setProfileTarget(null); setTab('for-you'); setNotice('Пользователь заблокирован.'); loadFeed();
+  }
+
+  async function submitReport(e) {
+    e.preventDefault();
+    if (!reportTarget || !session) return;
+    const { error } = await supabase.from('reports').insert({ reporter_id: session.user.id, target_type: reportTarget.type, target_id: reportTarget.id, reason: reportReason, details: reportDetails.trim() });
+    setNotice(error ? error.message : 'Жалоба отправлена на проверку.');
+    setReportTarget(null); setReportDetails('');
+  }
+
+  async function loadNotifications() {
+    if (!session) return;
+    const { data } = await supabase.from('notifications').select('*').eq('user_id', session.user.id).order('created_at', { ascending: false }).limit(50);
+    const ids = [...new Set((data || []).map(n => n.actor_id))];
+    const { data: people } = ids.length ? await supabase.from('profiles').select('id,username,display_name').in('id', ids) : { data: [] };
+    const map = Object.fromEntries((people || []).map(p => [p.id, p]));
+    setNotifications((data || []).map(n => ({ ...n, actor: map[n.actor_id] })));
+  }
+
+  async function loadInboxMessages() {
+    if (!session) return;
+    const uid = session.user.id;
+    const { data, error } = await supabase.from('direct_messages').select('*').or('sender_id.eq.' + uid + ',recipient_id.eq.' + uid).order('created_at', { ascending: false }).limit(200);
+    if (error) { setNotice(error.message); return; }
+    const latest = new Map();
+    (data || []).forEach(m => { const peer = m.sender_id === uid ? m.recipient_id : m.sender_id; if (!latest.has(peer)) latest.set(peer, { ...m, peer }); });
+    const ids = [...latest.keys()];
+    const { data: people } = ids.length ? await supabase.from('profiles').select('id,username,display_name').in('id', ids) : { data: [] };
+    const map = Object.fromEntries((people || []).map(p => [p.id, p]));
+    setInboxMessages([...latest.values()].map(m => ({ ...m, person: map[m.peer] })));
+  }
+
+  async function openChat(person) {
+    if (!session || !person?.id || person.id === session.user.id) return;
+    const { data } = await supabase.from('follows').select('follower_id').eq('follower_id', person.id).eq('following_id', session.user.id).maybeSingle();
+    if (!data || !following.has(person.id)) { setNotice('Сообщения доступны только взаимным подпискам.'); return; }
+    setActiveChat(person); setInboxMode('messages'); setTab('inbox'); loadChat(person.id);
+  }
+
+  async function loadChat(peerId) {
+    if (!session || !peerId) return;
+    const uid = session.user.id;
+    const filter = 'and(sender_id.eq.' + uid + ',recipient_id.eq.' + peerId + '),and(sender_id.eq.' + peerId + ',recipient_id.eq.' + uid + ')';
+    const { data, error } = await supabase.from('direct_messages').select('*').or(filter).order('created_at').limit(200);
+    if (error) { setNotice(error.message); return; }
+    setChatMessages(data || []);
+    await supabase.from('direct_messages').update({ read_at: new Date().toISOString() }).eq('sender_id', peerId).eq('recipient_id', uid).is('read_at', null);
+  }
+
+  async function sendDirectMessage(e) {
+    e.preventDefault();
+    if (!session || !activeChat || !chatText.trim()) return;
+    const { error } = await supabase.from('direct_messages').insert({ sender_id: session.user.id, recipient_id: activeChat.id, body: chatText.trim() });
+    if (error) setNotice(error.message); else { setChatText(''); loadChat(activeChat.id); loadInboxMessages(); }
+  }
+
+  useEffect(() => {
+    if (!session) return;
+    loadNotifications(); loadInboxMessages();
+    const channel = supabase.channel('loopi-inbox-' + session.user.id)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: 'user_id=eq.' + session.user.id }, loadNotifications)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'direct_messages', filter: 'recipient_id=eq.' + session.user.id }, payload => { loadInboxMessages(); if (activeChat?.id === payload.new.sender_id) loadChat(payload.new.sender_id); })
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [session?.user?.id, activeChat?.id]);
+
+  useEffect(() => {
+    if (!session || tab !== 'profile' || !profileTarget || profileTarget.id === session.user.id) { setCanMessage(false); return; }
+    supabase.from('follows').select('follower_id').eq('follower_id', profileTarget.id).eq('following_id', session.user.id).maybeSingle()
+      .then(({ data }) => setCanMessage(!!data && following.has(profileTarget.id)));
+  }, [session?.user?.id, tab, profileTarget?.id, following]);
 
   async function uploadVideo(e) {
     e.preventDefault();
