@@ -189,7 +189,9 @@ export default function App() {
     const ids = [...new Set((data || []).map(n => n.actor_id))];
     const { data: people } = ids.length ? await supabase.from('profiles').select('id,username,display_name').in('id', ids) : { data: [] };
     const map = Object.fromEntries((people || []).map(p => [p.id, p]));
-    setNotifications((data || []).map(n => ({ ...n, actor: map[n.actor_id] })));
+    setNotifications((data || []).map(n => ({ ...n, is_read: true, actor: map[n.actor_id] })));
+    const unread = (data || []).filter(n => !n.is_read).map(n => n.id);
+    if (unread.length) await supabase.from('notifications').update({ is_read: true }).in('id', unread);
   }
 
   async function loadInboxMessages() {
