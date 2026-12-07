@@ -127,8 +127,8 @@ async function toggleLike(videoId, button) {
   loadFeed();
 }
 async function saveVideo(videoId) {
-  const { error } = await supabase.from("saved_videos").upsert({video_id:videoId,user_id:currentUser.id});
-  toast(error ? "Не удалось сохранить видео" : "Видео сохранено");
+  const { error } = await supabase.from("saved_videos").insert({video_id:videoId,user_id:currentUser.id});
+  toast(error && error.code !== "23505" ? "Не удалось сохранить видео" : "Видео сохранено");
 }
 async function loadSaved() {
   const { data, error } = await supabase.from("saved_videos").select("video_id, videos(id,caption,user_id)").order("created_at",{ascending:false});
