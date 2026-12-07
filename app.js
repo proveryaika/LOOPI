@@ -171,6 +171,6 @@ $("upload-open").addEventListener("click",() => {
 });
 $("video-file").addEventListener("change",e => uploadVideo(e.target.files?.[0]));
 document.querySelectorAll("[data-tab]").forEach(el => el.addEventListener("click",() => switchTab(el.dataset.tab)));
-supabase.auth.onAuthStateChange((_event, session) => { if (session?.user) handleSession(session); else handleSession(null); });
+supabase.auth.onAuthStateChange((_event, session) => { queueMicrotask(() => { if (session?.user) handleSession(session); else handleSession(null); }); });
 const { data: initial } = await supabase.auth.getSession();
 if (initial.session?.user) await handleSession(initial.session);
