@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#09090b">
+  <meta name="description" content="LOOPI — короткие видео и твоя лента.">
+  <title>LOOPI — короткие видео</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%237c3aed'/%3E%3Cpath d='M38 25v50l39-25z' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div id="auth-screen" class="auth-screen">
+    <div class="auth-card">
+      <div class="brand-mark">▶</div>
+      <div class="wordmark">LOOPI<span>.</span></div>
+      <p class="auth-subtitle">Короткие видео. Твоя лента. Твой момент.</p>
+      <button id="google-login" class="btn btn-google"><span class="google-g">G</span> Продолжить через Google</button>
+      <button id="guest-login" class="btn btn-primary">Продолжить как гость</button>
+      <p class="fine-print">Продолжая, ты соглашаешься соблюдать правила сообщества LOOPI.</p>
+      <p id="auth-error" class="error-text" role="alert"></p>
+    </div>
+  </div>
+
+  <div id="app" class="app hidden">
+    <aside class="sidebar">
+      <a class="brand" href="#" aria-label="LOOPI">▶ <span>LOOPI</span></a>
+      <nav class="nav">
+        <button class="nav-item active" data-tab="feed">⌂ <span>Лента</span></button>
+        <button class="nav-item" data-tab="saved">▣ <span>Сохранённое</span></button>
+        <button class="nav-item" data-tab="profile">◉ <span>Профиль</span></button>
+      </nav>
+      <div class="sidebar-bottom">
+        <button id="link-google" class="link-account">Связать Google</button>
+        <div id="user-label" class="user-label">Гость</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="mobile-brand">▶ LOOPI</div>
+        <div class="topbar-title" id="page-title">Для тебя</div>
+        <button id="upload-open" class="btn btn-primary upload-btn">＋ Загрузить</button>
+      </header>
+      <section id="feed-view" class="feed-view">
+        <div id="feed-list" class="feed-list">
+          <div class="empty-state"><div class="empty-icon">▶</div><h2>Лента скоро оживёт</h2><p>Здесь появятся видео сообщества LOOPI.</p></div>
+        </div>
+      </section>
+      <section id="saved-view" class="panel-view hidden">
+        <h1>Сохранённое</h1><p class="muted">Видео, которые ты сохранил.</p>
+        <div id="saved-list" class="saved-list"></div>
+      </section>
+      <section id="profile-view" class="panel-view hidden">
+        <div class="profile-card">
+          <div class="avatar" id="profile-avatar">L</div>
+          <div><h1 id="profile-name">Твой профиль</h1><p id="profile-handle" class="muted">@loopi_user</p></div>
+        </div>
+        <div class="profile-stats"><div><strong id="profile-videos">0</strong><span>видео</span></div><div><strong id="profile-likes">0</strong><span>лайки</span></div></div>
+        <div class="profile-note">Твои загруженные видео сначала проходят проверку и только потом появляются в общей ленте.</div>
+      </section>
+      <div id="toast" class="toast" role="status"></div>
+    </main>
+    <nav class="mobile-nav">
+      <button class="active" data-tab="feed">⌂<span>Лента</span></button>
+      <button data-tab="saved">▣<span>Сохранено</span></button>
+      <button data-tab="profile">◉<span>Профиль</span></button>
+    </nav>
+  </div>
+
+  <input id="video-file" type="file" accept="video/mp4,video/webm,video/quicktime" hidden>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
